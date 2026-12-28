@@ -20,4 +20,4 @@ jobs:
       - name: Run 5-Email Burst
         env:
           SENDER_APP_PASS: ${{ secrets.SENDER_APP_PASS }}
-        run: python 1.py
+        run: python main.py
