@@ -1,0 +1,23 @@
+name: Email Latency Probe
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+jobs:
+  send-burst:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Run 5-Email Burst
+        env:
+          SENDER_APP_PASS: ${{ secrets.SENDER_APP_PASS }}
+        run: python 1.py
