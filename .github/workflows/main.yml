@@ -2,12 +2,11 @@ name: Email Latency Probe
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '*/5 * * * *'
 
 jobs:
   send-burst:
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -17,7 +16,7 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Run 5-Email Burst
+      - name: Run 1-Hour Burst Test
         env:
           SENDER_APP_PASS: ${{ secrets.SENDER_APP_PASS }}
-        run: python main.py
+        run: python -u main.py
