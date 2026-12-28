@@ -7,8 +7,8 @@ from email.message import EmailMessage
 # --- CONFIG ---
 SENDER_EMAIL = "sanya.bhatia990@gmail.com"
 SENDER_APP_PASS = os.environ.get("SENDER_APP_PASS", "").replace(" ", "").strip()
-RECEIVER_EMAIL = "trailmail871@gmail.com"
-CC_EMAIL = ""  # Optional: "sonalbhalla101@gmail.com"
+RECEIVER_EMAIL = "oozey.psi@gmail.com"
+CC_EMAIL = "sonalbhalla101@gmail.com"
 
 BURST_COUNT = 5
 INTERVAL_SEC = 5
