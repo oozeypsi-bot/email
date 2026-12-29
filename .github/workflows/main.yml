@@ -17,6 +17,16 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Verify secret lengths
+        env:
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+        run: |
+          echo "SENDER_EMAIL length: ${#SENDER_EMAIL}"
+          echo "SENDER_APP_PASSWORD length (no spaces): $(echo -n "$SENDER_APP_PASSWORD" | tr -d ' ' | wc -c)"
+          echo "RECEIVER_EMAIL length: ${#RECEIVER_EMAIL}"
+
       - name: Run GitHub Actions SMTP Probe
         env:
           SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
