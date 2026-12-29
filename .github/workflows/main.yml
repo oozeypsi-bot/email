@@ -20,7 +20,7 @@ jobs:
       - name: Verify secret lengths
         env:
           SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
-          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}
+          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASS }}
           RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
         run: |
           echo "SENDER_EMAIL length: ${#SENDER_EMAIL}"
@@ -30,7 +30,7 @@ jobs:
       - name: Run GitHub Actions SMTP Probe
         env:
           SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
-          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}
+          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASS }}
           RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
         run: python main.py
 
