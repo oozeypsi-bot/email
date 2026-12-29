@@ -1,14 +1,15 @@
-name: Email Latency Probe
+name: Solution 3 - Email Latency Burst
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # Manual Run button in GitHub Actions tab
+  schedule:
+    - cron: '25 1 * * *' # ~06:55 AM IST daily (01:25 UTC)
 
 jobs:
   send-burst:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Python
@@ -16,7 +17,15 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Run 1-Hour Burst Test
+      - name: Run GitHub Actions SMTP Probe
         env:
-          SENDER_APP_PASS: ${{ secrets.SENDER_APP_PASS }}
-        run: python -u main.py
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+        run: python main.py
+
+      - name: Upload Send Log CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: gha-send-log
+          path: logs/*.csv
