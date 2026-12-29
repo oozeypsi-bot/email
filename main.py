@@ -6,25 +6,44 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid
 
-# Configuration from GitHub Actions Secrets
-SENDER = os.environ["SENDER_EMAIL"]
-PASSWORD = os.environ["SENDER_APP_PASSWORD"]
-RECEIVER = os.environ["RECEIVER_EMAIL"]
+# Configuration from GitHub Actions Secrets (strip accidental spaces/newlines)
+SENDER = os.environ["SENDER_EMAIL"].strip()
+PASSWORD = os.environ["SENDER_APP_PASSWORD"].replace(" ", "").strip()
+RECEIVER = os.environ["RECEIVER_EMAIL"].strip()
 
 PLATFORM = "GITHUB-ACTIONS"
 RUN_ID = datetime.now(timezone.utc).strftime("GHA_%Y%m%d_%H%M%S")
 TARGET_SECONDS = [45, 50, 55, 60, 65]  # 5-email burst, 5s apart
 
+
 def get_epoch_ms():
     return int(time.time() * 1000)
+
+
+def connect_smtp():
+    """Connect to Gmail SMTP over port 587 (STARTTLS) with retry."""
+    for attempt in range(1, 4):
+        try:
+            server = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(SENDER, PASSWORD)
+            print(f"SMTP connected and logged in on attempt {attempt}")
+            return server
+        except smtplib.SMTPException as e:
+            print(f"SMTP login attempt {attempt} failed: {e}")
+            if attempt == 3:
+                raise
+            time.sleep(2)
+
 
 def main():
     os.makedirs("logs", exist_ok=True)
     log_path = f"logs/send_log_{RUN_ID}.csv"
 
-    # Pre-open SMTP SSL connection to eliminate handshake delay during burst
-    server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
-    server.login(SENDER, PASSWORD)
+    # Pre-open SMTP connection to avoid handshake delay during the burst
+    server = connect_smtp()
 
     # Align burst start to the next :45 second mark (UTC)
     now = datetime.now(timezone.utc)
@@ -95,6 +114,7 @@ def main():
         writer.writerows(rows)
 
     print(f"Saved log to {log_path}")
+
 
 if __name__ == "__main__":
     main()
