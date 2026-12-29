@@ -21,14 +21,16 @@ def get_epoch_ms():
 
 
 def connect_smtp():
-    """Connect to Gmail SMTP over port 587 (STARTTLS) with retry."""
+    """Connect to Gmail SMTP over port 587 (STARTTLS) with debug output and retry."""
     for attempt in range(1, 4):
         try:
             server = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
+            server.set_debuglevel(1)  # Prints exact SMTP server replies for diagnostics
             server.ehlo()
             server.starttls()
             server.ehlo()
             server.login(SENDER, PASSWORD)
+            server.set_debuglevel(0)  # Turn off verbose output once logged in
             print(f"SMTP connected and logged in on attempt {attempt}")
             return server
         except smtplib.SMTPException as e:
