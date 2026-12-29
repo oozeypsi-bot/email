@@ -1,84 +1,100 @@
+import csv
+import os
 import smtplib
 import time
-import os
 from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import make_msgid
 
-# --- CONFIG ---
-SENDER_EMAIL = "sanya.bhatia990@gmail.com"
-SENDER_APP_PASS = os.environ.get("SENDER_APP_PASS", "").replace(" ", "").strip()
-RECEIVER_EMAIL = "oozey.psi@gmail.com"
-CC_EMAIL = "sonalbhalla101@gmail.com"
+# Configuration from GitHub Actions Secrets
+SENDER = os.environ["SENDER_EMAIL"]
+PASSWORD = os.environ["SENDER_APP_PASSWORD"]
+RECEIVER = os.environ["RECEIVER_EMAIL"]
 
-BURST_COUNT = 5          # Emails per burst
-INTERVAL_SEC = 5         # Seconds between emails in a burst
-TOTAL_BURSTS = 12        # 12 bursts * 5 mins = 60 mins (1 hour)
-BURST_GAP_SEC = 300      # 5 minutes (300 seconds) between burst starts
+PLATFORM = "GITHUB-ACTIONS"
+RUN_ID = datetime.now(timezone.utc).strftime("GHA_%Y%m%d_%H%M%S")
+TARGET_SECONDS = [45, 50, 55, 60, 65]  # 5-email burst, 5s apart
 
+def get_epoch_ms():
+    return int(time.time() * 1000)
 
-def send_single_burst(burst_num):
-    run_tag = datetime.now(timezone.utc).strftime("%H%M%S")
-    print(f"\n--- Starting Burst {burst_num}/{TOTAL_BURSTS} [RUN-{run_tag}] ---")
+def main():
+    os.makedirs("logs", exist_ok=True)
+    log_path = f"logs/send_log_{RUN_ID}.csv"
 
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(SENDER_EMAIL, SENDER_APP_PASS)
+    # Pre-open SMTP SSL connection to eliminate handshake delay during burst
+    server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+    server.login(SENDER, PASSWORD)
 
-        burst_start = time.time()
-        for i in range(1, BURST_COUNT + 1):
-            if i > 1:
-                next_target = burst_start + ((i - 1) * INTERVAL_SEC)
-                sleep_needed = next_target - time.time()
-                if sleep_needed > 0:
-                    time.sleep(sleep_needed)
+    # Align burst start to the next :45 second mark (UTC)
+    now = datetime.now(timezone.utc)
+    base_minute = now.replace(second=0, microsecond=0).timestamp()
+    if now.second >= 40:
+        base_minute += 60
 
-            label = f"Test {i}"
-            subject = f"[RUN-{run_tag}] B{burst_num} {label} - Latency Probe"
+    rows = []
+    for idx, sec_offset in enumerate(TARGET_SECONDS, start=1):
+        target_epoch = base_minute + sec_offset
+        while time.time() < target_epoch:
+            time.sleep(0.002)
 
-            msg = EmailMessage()
-            msg["Subject"] = subject
-            msg["From"] = SENDER_EMAIL
-            msg["To"] = RECEIVER_EMAIL
-            if CC_EMAIL.strip():
-                msg["Cc"] = CC_EMAIL.strip()
+        send_start_ms = get_epoch_ms()
+        send_start_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
-            sent_ms = time.time_ns() / 1_000_000
-            sent_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-            msg.set_content(f"Sent at: {sent_iso} ({int(sent_ms)} ms)")
+        label = f"[{PLATFORM}] Run {RUN_ID} - Test {idx} (Target :{sec_offset}s)"
+        msg_id = make_msgid(domain="gha.calibrate")
 
-            t0 = time.perf_counter()
-            server.send_message(msg)
-            smtp_ms = round((time.perf_counter() - t0) * 1000, 1)
+        msg = EmailMessage()
+        msg["Subject"] = label
+        msg["From"] = SENDER
+        msg["To"] = RECEIVER
+        msg["Message-ID"] = msg_id
+        msg["X-Benchmark-Platform"] = PLATFORM
+        msg.set_content(
+            f"Platform: {PLATFORM}\n"
+            f"Run ID: {RUN_ID}\n"
+            f"Test: {idx}\n"
+            f"Target Second: {sec_offset}\n"
+            f"Send Start UTC (ISO): {send_start_iso}\n"
+            f"Send Start UTC (ms): {send_start_ms}\n"
+            f"Message-ID: {msg_id}\n"
+        )
 
-            print(f"SENT Burst {burst_num} {label} at {sent_iso} (SMTP send: {smtp_ms} ms)")
+        server.send_message(msg)
+        send_done_ms = get_epoch_ms()
+        smtp_push_ms = send_done_ms - send_start_ms
 
-    print(f"--- Burst {burst_num}/{TOTAL_BURSTS} complete! ---")
+        rows.append([
+            RUN_ID,
+            label,
+            msg_id,
+            sec_offset,
+            0.000,  # Cloud runner is typically NTP-synced; no local PC skew
+            send_start_iso,
+            send_start_ms,
+            send_done_ms,
+            smtp_push_ms,
+        ])
+        print(f"Sent {label} | ID={msg_id} | Push={smtp_push_ms}ms")
 
+    server.quit()
 
-def run_for_one_hour():
-    if not SENDER_APP_PASS:
-        raise ValueError("SENDER_APP_PASS secret is missing!")
+    with open(log_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            "Run_ID",
+            "Label",
+            "Message_ID",
+            "Planned_NTP_Second",
+            "PC_Offset_Applied_S",
+            "Send_Start_Local_MS",
+            "Send_Start_NTP_Epoch_MS",
+            "Send_Done_NTP_Epoch_MS",
+            "SMTP_Push_MS",
+        ])
+        writer.writerows(rows)
 
-    overall_start = time.time()
-    print(f"Starting 1-hour GitHub Actions test: {TOTAL_BURSTS} bursts, {BURST_COUNT} emails each.")
-
-    for burst_num in range(1, TOTAL_BURSTS + 1):
-        try:
-            send_single_burst(burst_num)
-        except Exception as e:
-            print(f"ERROR in Burst {burst_num}: {e}")
-
-        if burst_num < TOTAL_BURSTS:
-            next_burst_time = overall_start + (burst_num * BURST_GAP_SEC)
-            sleep_sec = next_burst_time - time.time()
-            if sleep_sec > 0:
-                print(f"Waiting {round(sleep_sec, 1)}s until Burst {burst_num + 1}...")
-                time.sleep(sleep_sec)
-
-    print("\nAll 12 bursts finished! 1-hour latency probe complete.")
-
+    print(f"Saved log to {log_path}")
 
 if __name__ == "__main__":
-    run_for_one_hour()
+    main()
